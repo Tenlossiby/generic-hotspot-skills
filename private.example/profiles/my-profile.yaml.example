@@ -1,0 +1,40 @@
+# 本地画像示例 — 复制到 private/profiles/ 并编辑
+profile_id: "my-local-profile"
+profile_name: "我的个人画像"
+profile_version: "1.0.0"
+description: "请根据实际需求修改此文件"
+industry: ""
+business_goals: []
+content_pillars: []
+persona:
+  name: ""
+  role: ""
+  tone: ""
+  values: []
+  expertise_areas: []
+  signature_style: ""
+target_audience:
+  description: ""
+  pain_points: []
+  desires: []
+  demographics: ""
+  platforms_active: []
+content_style:
+  preferred_formats: []
+  max_length_preference: ""
+  language_style: ""
+  boundaries: []
+  no_go_zones: []
+  emoji_usage: ""
+topics_of_interest: []
+competitor_accounts: []
+differentiation: ""
+output_preferences:
+  generate_markdown: true
+  generate_docx: true
+  include_transcript: true
+  include_raw_content: true
+  suggestion_depth: "detailed"
+  max_key_points: 5
+  language: "zh-CN"
+custom: {}

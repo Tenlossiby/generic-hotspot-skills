@@ -1,0 +1,36 @@
+# ============================================================
+# 本地配置模板 (Local Config)
+# ============================================================
+# 复制此文件到 private/config.local.yaml 并填入真实值。
+# private/ 目录已被 .gitignore 保护，不会进入公开包。
+# ============================================================
+
+# 输出目录（中间产物）
+output_dir: "outputs"
+
+# 状态目录（任务追踪、幂等检查）
+state_dir: "outputs/state"
+
+# 下载目录（视频号下载器存放视频的目录）
+download_dir: "Downloads"
+
+# 目标配置文件路径
+destinations_config: "config/destinations.example.yaml"
+
+# 转录配置
+transcribe:
+  model: "small"      # faster-whisper 模型: tiny/base/small/medium/large-v3
+  language: "zh"      # 语言代码
+  device: "auto"      # cpu/cuda/auto
+  compute_type: "auto"  # int8/float16/auto
+
+# 视频文件扩展名
+video_extensions:
+  - ".mp4"
+  - ".mov"
+  - ".avi"
+  - ".mkv"
+  - ".webm"
+  - ".flv"
+  - ".wmv"
+  - ".m4v"

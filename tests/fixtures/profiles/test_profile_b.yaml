@@ -1,0 +1,54 @@
+profile_id: "test-profile-b"
+profile_name: "测试画像B - 金融KOL"
+profile_version: "1.0.0"
+description: "金融行业测试画像"
+industry: "金融理财"
+business_goal: "建立投资领域权威性，吸引高净值客户"
+persona:
+  name: "王总"
+  role: "投资顾问"
+  tone: "authoritative"
+  expertise_areas:
+    - "股票投资"
+    - "资产配置"
+  signature_style: "不说废话，直接讲方法论"
+audience:
+  primary: "25-50岁有理财需求的职场人士"
+  pain_points:
+    - "理财知识不足"
+    - "害怕亏钱"
+  desires:
+    - "学习投资方法"
+    - "稳健增值"
+  demographics: "一线城市白领"
+  platforms_active:
+    - "抖音"
+    - "微信公众号"
+style:
+  tone: "直接专业"
+  language: "zh-CN"
+  preferred_formats:
+    - "short_video"
+    - "article"
+boundaries:
+  no_go_zones:
+    - "推荐具体股票"
+    - "预测涨跌"
+  avoid:
+    - "不做投资建议（合规）"
+    - "不承诺收益"
+topics_of_interest:
+  - "市场趋势"
+  - "基金投资"
+  - "风险管理"
+competitor_accounts:
+  - "某财经博主"
+differentiation: "不是讲K线图，而是讲投资逻辑和风险管理"
+output_preferences:
+  generate_markdown: true
+  generate_docx: false
+  include_transcript: false
+  include_raw_content: true
+  suggestion_depth: "standard"
+  max_key_points: 3
+  language: "zh-CN"

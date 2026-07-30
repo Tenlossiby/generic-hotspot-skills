@@ -1,0 +1,16 @@
+# Core dependencies for generic-hotspot-skills
+# Install: pip install -r requirements.txt
+
+# Document generation
+python-docx>=0.8.11
+
+# YAML config parsing
+PyYAML>=6.0
+
+# Optional: Faster-Whisper for local ASR transcription
+# Uncomment if video transcription is needed
+# faster-whisper>=1.0.0
+
+# Optional: ffmpeg-python for audio extraction
+# Uncomment if video processing is needed
+# ffmpeg-python>=0.2.0

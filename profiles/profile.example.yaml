@@ -1,0 +1,60 @@
+# Context Profile 示例 — 所有字段均可选
+# 所有字段均可选。填写你需要的部分即可。
+
+profile_id: "my-profile"
+profile_version: "0.1.0"
+
+# 可选：核心业务信息
+business_goal: ""
+industry: ""
+
+# 可选：人设
+persona:
+  name: ""
+  role: ""
+  tone: ""
+  expertise_areas: []
+  signature_style: ""
+
+# 可选：目标受众
+audience:
+  primary: ""
+  pain_points: []
+  desires: []
+  demographics: ""
+  platforms_active: []
+
+# 可选：内容策略
+content_strategy:
+  pillars: []
+  preferred_formats: []
+
+# 可选：风格
+style:
+  tone: ""
+  language: "zh-CN"
+  emoji_usage: ""
+
+# 可选：边界与禁区
+boundaries:
+  no_go_zones: []
+  avoid: []
+
+# 可选：关注主题与竞品
+topics_of_interest: []
+competitor_accounts: []
+differentiation: ""
+
+# 可选：输出偏好
+output_preferences:
+  generate_markdown: true
+  generate_docx: true
+  include_transcript: false
+  include_raw_content: true
+  suggestion_depth: "detailed"
+  language: "zh-CN"
+
+# 以下由系统自动管理，无需手动填写
+learned_context: []
+field_sources: {}
+custom: {}

@@ -1,0 +1,27 @@
+# ============================================================
+# 目标配置 (Destinations Config)
+# ============================================================
+# 定义热点内容建议的输出目标（飞书多维表格等）。
+#
+# 复制为 private/config.local.yaml 后填入真实的 base_token 和 table_id。
+# 不要将真实 token 提交到公开仓库！
+# ============================================================
+
+destinations:
+  hotspot_brief:
+    enabled: false                    # 是否启用此目标
+    base_token: "${FEISHU_HOTSPOT_BASE_TOKEN}"  # 从环境变量读取，或直接填写
+    table_id: "${FEISHU_HOTSPOT_TABLE_ID}"
+    duplicate_strategy: "skip"        # skip: 跳过重复 | update: 更新 | allow_duplicates: 允许重复
+    dry_run: false
+    field_mapping: {}                 # 可选：自定义字段名映射
+
+  creator_content:
+    enabled: false
+    base_token: "${FEISHU_CREATOR_BASE_TOKEN}"
+    table_id: "${FEISHU_CREATOR_CONTENT_TABLE_ID}"
+    duplicate_strategy: "skip"
+    dry_run: false
+    field_mapping: {}
+
+# 如需添加更多目标，复制一个区块并修改 name 即可。

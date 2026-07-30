@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "title": "测试视频",
+    "author": "测试作者",
+    "platform": "wechat_channels",
+    "url": "https://channels.weixin.qq.com/sph/abc123test",
+    "duration_display": "5:30",
+    "model": "whisper-small",
+    "language": "zh"
+  },
+  "language": "zh",
+  "model": "whisper-small",
+  "duration_seconds": 330.0,
+  "segment_count": 5,
+  "segments": [
+    {
+      "id": 0,
+      "start": 0.0,
+      "end": 15.5,
+      "text": "大家好，今天我们来聊一个很重要的话题。"
+    },
+    {
+      "id": 1,
+      "start": 15.5,
+      "end": 65.0,
+      "text": "很多人都在问，面对这个行业的变化，我们应该如何应对？"
+    },
+    {
+      "id": 2,
+      "start": 65.0,
+      "end": 140.0,
+      "text": "首先第一点，要理解市场的底层逻辑。很多人在追逐热点，但忽视了基本面。"
+    },
+    {
+      "id": 3,
+      "start": 140.0,
+      "end": 240.0,
+      "text": "第二点，找准自己的定位非常关键。不要什么热就做什么，而是做自己擅长的。"
+    },
+    {
+      "id": 4,
+      "start": 240.0,
+      "end": 330.0,
+      "text": "第三点，持续输出有价值的内容。信任是慢慢建立的，急不得。"
+    }
+  ]
+}
