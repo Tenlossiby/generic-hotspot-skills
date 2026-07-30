@@ -1,5 +1,17 @@
 # Changelog
 
+## Public release v0.1.0 (2026-07-31)
+
+首个公开发布版本，基于内部流水线 `2.1.4`。
+
+- 统一公众号、小红书、视频号等来源的内容标准化流程
+- 支持画像驱动的内容分析与创作建议
+- 保存画像快照、来源指纹和内容哈希，支持结果复现
+- 支持 Markdown、DOCX 与可配置目标输出
+- 提供脱敏示例配置、测试、迁移文档和 MIT License
+
+## Internal pipeline history
+
 ## v2.1.4 (2026-07-30)
 
 - 完整画像快照：profile snapshot 保存并恢复所有 ContextProfile 字段
