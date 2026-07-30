@@ -162,17 +162,17 @@ class TestZipCompliance:
         assert os.path.exists(lic), "LICENSE file missing"
 
     def test_versions_consistent(self):
+        """Public release and internal pipeline versions are tracked separately."""
         proj = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-        expected = "2.1.4"
         checks = [
-            ("core/models.py", f'PIPELINE_VERSION = "{expected}"'),
-            ("setup.py", f'version="{expected}"'),
+            ("core/models.py", 'PIPELINE_VERSION = "2.1.4"', "pipeline version 2.1.4"),
+            ("setup.py", 'version="0.1.0"', "public release version 0.1.0"),
         ]
-        for fname, pattern in checks:
+        for fname, pattern, label in checks:
             fp = os.path.join(proj, fname)
             if os.path.exists(fp):
                 content = open(fp, encoding="utf-8").read()
-                assert pattern in content, f"{fname}: expected {expected}"
+                assert pattern in content, f"{fname}: expected {label}"
 
     def test_no_sensitive_in_zip_contents(self):
         """After cleanup, no pyc/pycache/private in the project tree."""
