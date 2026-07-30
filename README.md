@@ -1,4 +1,4 @@
-# generic-hotspot-skills v2.1.4
+# generic-hotspot-skills
 
 **行业通用的热点内容处理系统** — 面向任意行业、任意个人 IP。
 
@@ -246,6 +246,25 @@ generic-hotspot-skills/
 
 ---
 
+## 版本说明
+
+本项目使用两条彼此独立的版本线：
+
+- **公开发布版本：`0.1.0`** — 用于 GitHub Release、安装包和用户反馈。
+- **内部流水线版本：`2.1.4`** — 写入生成结果与追踪元数据，用于复现具体处理逻辑。
+
+公开版本 `0.1.0` 基于内部流水线 `2.1.4`。后续公开版本与流水线版本可以分别演进，不要求数字保持一致。
+
+---
+
+## 作者与署名
+
+本项目最初由 [Tenlossiby](https://github.com/Tenlossiby) 创建并维护。
+
+根据 MIT License，复制、修改或再分发本项目及其实质性部分时，须保留 `LICENSE` 中原始版权声明与许可声明。
+
+---
+
 ## License
 
-MIT License
+MIT License — Copyright (c) 2026 Tenlossiby
