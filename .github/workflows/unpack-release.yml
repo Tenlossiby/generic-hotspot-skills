@@ -1,0 +1,33 @@
+name: Unpack release archive
+
+on:
+  push:
+    paths:
+      - ".release/generic-hotspot-skills-v2.1.4.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unpack source archive
+        run: |
+          unzip -o .release/generic-hotspot-skills-v2.1.4.zip -d .
+          rm -f .release/generic-hotspot-skills-v2.1.4.zip
+          rmdir .release 2>/dev/null || true
+      - name: Commit extracted source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Initial release v2.1.4"
+            git push
+          fi
