@@ -1,8 +1,11 @@
-# 测试报告 — generic-hotspot-skills v2.1.4
+# 测试报告 — generic-hotspot-skills
 
-**运行时间**: 2026-07-30
-**Python 版本**: 3.13.14
-**测试框架**: pytest 9.1.1
+**公开版本**: 0.1.0
+**内部流水线版本**: 2.1.4
+**最近验证时间**: 2026-07-31
+**Python 版本**: 3.13.5
+**测试框架**: pytest 9.0.2
+**结果**: 132 passed, 1 skipped
 
 ---
 
@@ -34,6 +37,15 @@
 cd generic-hotspot-skills
 python -m pytest tests/ -v
 ```
+
+---
+
+## 安装包验证
+
+- 成功构建 `generic_hotspot_skills-0.1.0-py3-none-any.whl`
+- Wheel 中包含 `scripts/__init__.py` 与 `scripts/hotspot.py`
+- 安装后 `hotspot --help` 可正常运行
+- 隐私合规测试会实际拦截已知历史标记与硬编码凭据候选，不再使用无条件通过的断言
 
 ---
 
