@@ -1,8 +1,8 @@
 name: Unpack release archive
 
 on:
-  issues:
-    types: [opened]
+  schedule:
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   unpack:
-    if: github.event_name == 'workflow_dispatch' || github.event.issue.title == 'unpack-v2.1.4'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
