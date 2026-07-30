@@ -2,8 +2,7 @@ name: Unpack release archive
 
 on:
   push:
-    paths:
-      - ".release/generic-hotspot-skills-v2.1.4.zip"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,6 +16,7 @@ jobs:
           fetch-depth: 0
       - name: Unpack source archive
         run: |
+          test -f .release/generic-hotspot-skills-v2.1.4.zip
           unzip -o .release/generic-hotspot-skills-v2.1.4.zip -d .
           rm -f .release/generic-hotspot-skills-v2.1.4.zip
           rmdir .release 2>/dev/null || true
