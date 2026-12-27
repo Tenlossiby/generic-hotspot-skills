@@ -7,221 +7,182 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.models import NormalizedContent, Suggestion, ProcessingStatus, Platform, PIPELINE_VERSION
+import yaml
+
+from core.models import Platform, PIPELINE_VERSION
 from core.platform import diagnose_url
 from core.normalizer import (
     normalize_video_transcript, create_pending_video_task, create_pending_article_task,
-    save_normalized, load_normalized, human_confirm_association,
+    human_confirm_association,
 )
 from core.profile import ContextProfile, load_profile
-from core.suggest import build_suggest_prompt
-from core.doc_generator import generate_brief, create_destination_payload
-from core.profile_resolution import build_resolution, save_resolution
+from core.doc_generator import create_destination_payload
 from core.profile_learner import ProfileLearner, accept_candidate, apply_session_learning
-from core.profile_snapshot import (
-    build_snapshot, save_snapshot, load_snapshot, profile_from_snapshot, validate_snapshot_integrity,
-)
+from core.profile_snapshot import build_snapshot, profile_from_snapshot
+from core.provenance import bind_suggestion
+from core.task_files import digest, input_digest, prepare_task, publish_brief, read_json, task_lock, write_file
 from adapters.feishu.lander import FeishuLander
 from adapters.wechat_channels.puller import generate_human_instructions
 
 
-def _load_cfg(p): return {} if not p or not os.path.exists(p) else (json.load if p.endswith(".json") else __import__("yaml").safe_load)(open(p, encoding="utf-8"))
-def _load_state(sd):
-    os.makedirs(sd, exist_ok=True); sp = os.path.join(sd, "state.json")
-    return json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {"tasks": {}}
-def _save_state(sd, s):
-    os.makedirs(sd, exist_ok=True); json.dump(s, open(os.path.join(sd, "state.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-def _find_fp(state, fp): return next((tid for tid, t in state.get("tasks", {}).items() if t.get("source_fingerprint") == fp), None)
+def _load_cfg(path):
+    if not path:
+        return {}
+    with open(path, encoding="utf-8") as stream:
+        config = json.load(stream) if path.endswith(".json") else yaml.safe_load(stream)
+    if not isinstance(config, dict):
+        raise ValueError("配置必须是对象")
+    return config
+
+
+def _load_state(directory):
+    path = Path(directory) / "state.json"
+    return read_json(path) if path.exists() else {"tasks": {}}
 
 
 def _build_profile(args):
-    profile = None
-    if hasattr(args, "profile") and args.profile:
-        try: profile = load_profile(args.profile)
-        except Exception as e: print(f"WARNING: {e}", file=sys.stderr)
-    if profile is None: profile = ContextProfile.empty()
-    if hasattr(args, "context") and args.context: profile.set_session_context(args.context)
-    for p in (getattr(args, "learn_from", None) or []):
-        cand = ProfileLearner().learn_from_paths([p])
-        if cand and cand.proposals: apply_session_learning(cand, profile)
+    if args.profile is not None:
+        path = Path(args.profile)
+        if not path.is_file():
+            raise ValueError(f"画像文件不存在: {path}")
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or not raw.keys() & ContextProfile.__dataclass_fields__.keys():
+            raise ValueError("画像必须包含有效的画像字段")
+        for key in ("profile_id", "profile_version"):
+            if key in raw and (not isinstance(raw[key], str) or not raw[key].strip()):
+                raise ValueError(f"画像 {key} 必须为非空字符串")
+        defaults = ContextProfile()
+        for key, value in raw.items():
+            if key in defaults.__dataclass_fields__ and not isinstance(value, type(getattr(defaults, key))):
+                raise ValueError(f"画像字段类型不正确: {key}")
+        profile = ContextProfile.from_dict(raw)
+    else:
+        profile = ContextProfile()
+    if not profile.profile_id:
+        profile.profile_id = "anonymous"
+    if getattr(args, "context", None):
+        profile.set_session_context(args.context)
+    for path in getattr(args, "learn_from", []) or []:
+        candidate = ProfileLearner().learn_from_paths([path])
+        if candidate and candidate.proposals:
+            # The learner assigns random IDs, but the same session inputs must replay.
+            candidate.candidate_id = "candidate-" + digest(candidate.to_dict()["proposals"])[:12]
+            apply_session_learning(candidate, profile)
     return profile
 
 
-def _task_summary(nc, url, tp="", snap_hash=""):
-    return {"task_id": nc.task_id, "source_url": url, "source_fingerprint": nc.source_fingerprint,
-            "content_hash": nc.content_hash, "platform": nc.platform, "processing_status": nc.processing_status,
-            "profile_id": nc.profile_id, "profile_version": nc.profile_version,
-            "personalization_level": nc.personalization_level, "created_at": nc.generated_at,
-            "updated_at": nc.generated_at, "profile_snapshot_hash": snap_hash, "transcript_path": tp}
+def _save_task(args, content, profile, prompt=True):
+    config = _load_cfg(args.config)
+    sd = Path(config.get("state_dir", "outputs/state"))
+    root = Path(config.get("output_dir", "outputs"))
+    content.personalization_level = profile.get_personalization_level().value
+    snapshot = build_snapshot(profile, content.task_id)
+    with task_lock(sd):
+        state = _load_state(sd)
+        tasks = state["tasks"]
+        content, folder = prepare_task(root, tasks, content, profile, snapshot, prompt)
+        task = tasks.get(content.task_id, {})
+        if task.get("processing_status") not in {"finalized", "done", "landed"}:
+            if content.content_hash:
+                task["input_digest"] = input_digest(content)
+            task.update({field: getattr(content, field) for field in (
+                "task_id", "source_url", "source_fingerprint", "content_hash", "platform",
+                "processing_status", "profile_id", "profile_version", "pipeline_version",
+                "personalization_level")})
+            task.setdefault("created_at", content.generated_at)
+            task.update(updated_at=content.generated_at,
+                        profile_snapshot_hash=snapshot["profile_snapshot_hash"])
+            if getattr(args, "transcript", None):
+                task["transcript_path"] = args.transcript
+            tasks[content.task_id] = task
+            write_file(sd / "state.json", state)
+    print(f"任务: {content.task_id} | 状态: {task['processing_status']}")
+    print(f"文件: {folder}")
+    return 0
 
 
-def _write_task_files(nc, profile, cfg, snap):
-    od = cfg.get("output_dir", "outputs"); td = os.path.join(od, nc.task_id)
-    save_normalized(nc, os.path.join(td, "normalized_content.json"))
-    snap_path = os.path.join(td, "effective_profile.json")
-    save_snapshot(snap, snap_path)
-    save_resolution(build_resolution(profile, nc.task_id, snap_path="effective_profile.json", snap_hash=snap["profile_snapshot_hash"]),
-                    os.path.join(td, "profile_resolution.json"))
-    return td
-
-
-# ---- process ----
 def cmd_process(args):
-    if not args.url: print("ERROR: --url required", file=sys.stderr); return 1
+    if not args.url.strip():
+        raise ValueError("--url 不能为空")
     profile = _build_profile(args)
-    plat, _, _ = diagnose_url(args.url)
-    print(f"平台: {plat.value} | 个性化: {profile.get_personalization_level().value}")
-    cfg = _load_cfg(args.config) if hasattr(args, "config") else {}
-    sd = cfg.get("state_dir", "outputs/state"); state = _load_state(sd)
-    if plat == Platform.WECHAT_CHANNELS:
-        return _proc_channels(args.url, profile, cfg, state, sd, args)
-    return _proc_text(args.url, plat, profile, cfg, state, sd, args)
+    platform, _, _ = diagnose_url(args.url)
+    channels = platform == Platform.WECHAT_CHANNELS
+    factory = create_pending_video_task if channels else create_pending_article_task
+    content = factory(args.url, profile_id=profile.profile_id, profile_version=profile.profile_version)
+    if channels:
+        config = _load_cfg(args.config)
+        print(generate_human_instructions([args.url], config.get("download_dir", "Downloads")))
+    return _save_task(args, content, profile, prompt=not channels)
 
 
-def _proc_channels(url, profile, cfg, state, sd, args):
-    print("\n=== 视频号 ===\n需手动下载。\n")
-    nc = create_pending_video_task(url, profile_id=profile.profile_id, profile_version=profile.profile_version)
-    nc.personalization_level = profile.get_personalization_level().value
-    if _find_fp(state, nc.source_fingerprint): print("任务已存在。"); return 0
-    snap = build_snapshot(profile, nc.task_id)
-    state["tasks"][nc.task_id] = _task_summary(nc, url, snap_hash=snap["profile_snapshot_hash"])
-    _save_state(sd, state)
-    td = _write_task_files(nc, profile, cfg, snap)
-    print(generate_human_instructions([url], cfg.get("download_dir", "Downloads")))
-    print(f"\n任务: {nc.task_id}\n文件: {td}")
-    return 0
-
-
-def _proc_text(url, plat, profile, cfg, state, sd, args):
-    print(f"\n=== {plat.value} ===\n")
-    nc = create_pending_article_task(url, profile_id=profile.profile_id, profile_version=profile.profile_version)
-    nc.personalization_level = profile.get_personalization_level().value
-    if ex := _find_fp(state, nc.source_fingerprint):
-        et = state["tasks"][ex]; print(f"已存在。状态: {et.get('processing_status')}")
-        if nc.content_hash and nc.content_hash != et.get("content_hash"):
-            et["content_hash"] = nc.content_hash; et["updated_at"] = nc.generated_at; _save_state(sd, state)
-        return 0
-    snap = build_snapshot(profile, nc.task_id)
-    state["tasks"][nc.task_id] = _task_summary(nc, url, snap_hash=snap["profile_snapshot_hash"])
-    _save_state(sd, state)
-    td = _write_task_files(nc, profile, cfg, snap)
-    with open(os.path.join(td, "suggest_prompt.txt"), "w", encoding="utf-8") as f:
-        f.write(build_suggest_prompt(nc, profile))
-    print(f"任务: {nc.task_id}\n文件: {td}\n下一步: Agent生成suggestion → finalize")
-    return 0
-
-
-# ---- process-transcript ----
 def cmd_process_transcript(args):
-    tp = args.transcript; url = args.source_url or ""
-    if not os.path.exists(tp): print(f"ERROR: {tp}", file=sys.stderr); return 1
+    if not args.source_url.strip():
+        raise ValueError("--source-url 不能为空")
+    if not Path(args.transcript).is_file():
+        raise ValueError(f"转录文件不存在: {args.transcript}")
     profile = _build_profile(args)
-    cfg = _load_cfg(args.config) if hasattr(args, "config") else {}
-    state = _load_state(cfg.get("state_dir", "outputs/state"))
-    nc = normalize_video_transcript(source_url=url, transcript_path=tp, profile_id=profile.profile_id, profile_version=profile.profile_version)
-    nc.personalization_level = profile.get_personalization_level().value
-    if nc.processing_status == "needs_human_association":
-        print("\n=== 需确认视频归属 ===")
-        if not url: print("ERROR: --source-url 未提供"); return 1
-        if not getattr(args, "confirm_association", False):
-            print("ERROR: --confirm-association 未提供"); return 1
-        nc = human_confirm_association(nc, url)
-        nc.personalization_level = profile.get_personalization_level().value
-    snap = build_snapshot(profile, nc.task_id)
-    state["tasks"][nc.task_id] = _task_summary(nc, url, tp, snap["profile_snapshot_hash"])
-    _save_state(cfg.get("state_dir", "outputs/state"), state)
-    td = _write_task_files(nc, profile, cfg, snap)
-    with open(os.path.join(td, "suggest_prompt.txt"), "w", encoding="utf-8") as f:
-        f.write(build_suggest_prompt(nc, profile))
-    print(f"\n任务: {nc.task_id} | 状态: {nc.processing_status}")
-    return 0
-
-
-# ---- finalize ----
-REQ = ["task_id", "source_fingerprint", "content_hash", "profile_id", "profile_version", "pipeline_version", "profile_snapshot_hash"]
-BLK = {"pending", "needs_human_association", "failed"}
+    content = normalize_video_transcript(
+        source_url=args.source_url, transcript_path=args.transcript,
+        profile_id=profile.profile_id, profile_version=profile.profile_version)
+    if not isinstance(content.transcript, str) or not content.transcript.strip():
+        raise ValueError("转录正文为空")
+    if content.processing_status == "needs_human_association":
+        if not args.confirm_association:
+            raise ValueError("需提供 --confirm-association 确认视频归属")
+        content = human_confirm_association(content, args.source_url)
+    return _save_task(args, content, profile)
 
 
 def cmd_finalize(args):
-    cp = args.content; sp = args.suggestion
-    if not os.path.exists(cp): print(f"ERROR: {cp}", file=sys.stderr); return 1
-    if not os.path.exists(sp): print(f"ERROR: {sp}", file=sys.stderr); return 1
-
-    nc = load_normalized(cp)
-    sg_data = json.load(open(sp, encoding="utf-8"))
-
-    task_dir = os.path.dirname(os.path.abspath(cp))
-    snap_path = os.path.join(task_dir, "effective_profile.json")
-    if not os.path.exists(snap_path):
-        print(f"ERROR: effective_profile.json 不存在: {snap_path}"); return 1
-
-    snap = load_snapshot(snap_path)
-    if err := validate_snapshot_integrity(snap): print(f"ERROR: 快照校验失败: {err}"); return 1
-
-    errors = []
-    for f in REQ:
-        av = sg_data.get(f)
-        ev = (nc.task_id if f == "task_id" else
-              nc.source_fingerprint if f == "source_fingerprint" else
-              nc.content_hash if f == "content_hash" else
-              nc.profile_id if f == "profile_id" else
-              nc.profile_version if f == "profile_version" else
-              PIPELINE_VERSION if f == "pipeline_version" else
-              snap.get("profile_snapshot_hash"))
-        if not av: errors.append(f"{f} 缺失")
-        elif av != ev: errors.append(f"{f} 不一致: {av} vs {ev}")
-    if errors:
-        print("ERROR: finalize 校验失败:"); [print(f"  - {e}") for e in errors]; return 1
-
-    if nc.processing_status in BLK:
-        print(f"ERROR: 状态 '{nc.processing_status}' 不允许 finalize"); return 1
-
-    profile = profile_from_snapshot(snap)
-
-    if hasattr(args, "profile") and args.profile:
-        ext = _build_profile(args)
-        if ext.profile_id not in ("", snap.get("profile_id","")) or ext.profile_version not in ("", snap.get("profile_version","")):
-            print(f"ERROR: --profile ({ext.profile_id}) 与快照不一致"); return 1
-
-    # Use Suggestion.from_dict() to preserve ALL fields
-    sg = Suggestion.from_dict(sg_data)
-    if sg.is_empty_suggestion(): print("ERROR: 空建议"); return 1
-
-    cfg = _load_cfg(args.config) if hasattr(args, "config") else {}
-    od = cfg.get("output_dir", "outputs"); sd = cfg.get("state_dir", "outputs/state")
-    state = _load_state(sd)
-    result = generate_brief(nc, sg, profile, task_dir)
-
-    if nc.task_id in state.get("tasks", {}):
-        t = state["tasks"][nc.task_id]
-        t.update(processing_status="finalized", content_hash=nc.content_hash,
-                 source_fingerprint=nc.source_fingerprint, profile_id=nc.profile_id,
-                 profile_version=nc.profile_version, profile_snapshot_hash=snap["profile_snapshot_hash"],
-                 updated_at=datetime.now(timezone.utc).isoformat())
-        _save_state(sd, state)
-
-    # Re-save resolution with final snapshot info
-    save_resolution(build_resolution(profile, nc.task_id, snap_path="effective_profile.json", snap_hash=snap["profile_snapshot_hash"]),
-                    os.path.join(task_dir, "profile_resolution.json"))
-
-    print("\n=== 文档完成 ===")
-    for k, v in result.items():
-        if k != "payload": print(f"  {k}: {v}")
-    print()
-
-    if args.land: _land(nc, sg, cfg, args)
+    cfg = _load_cfg(args.config)
+    sd = Path(cfg.get("state_dir", "outputs/state"))
+    folder = Path(args.content).resolve().parent
+    with task_lock(sd):
+        state = _load_state(sd)
+        raw = read_json(args.content)
+        expected = Path(cfg.get("output_dir", "outputs")).resolve() / raw["task_id"]
+        if folder != expected:
+            raise ValueError("任务目录不匹配，请核对 --content 和 --config")
+        snapshot = read_json(folder / "effective_profile.json")
+        task = state["tasks"].get(raw["task_id"])
+        content, suggestion = bind_suggestion(raw, snapshot, task, read_json(args.suggestion))
+        profile = profile_from_snapshot(snapshot)
+        if args.profile is not None:
+            supplied = _build_profile(args)
+            original = snapshot["effective_profile"]["persistent_fields"]
+            if build_snapshot(supplied)["effective_profile"]["persistent_fields"] != original:
+                raise ValueError("--profile 与任务快照不一致")
+        result = publish_brief(folder, content, suggestion, profile, snapshot, task)
+        if task.get("processing_status") not in {"finalized", "landed", "done"}:
+            task.update(processing_status="finalized", content_hash=content.content_hash,
+                        pipeline_version=content.pipeline_version,
+                        input_digest=input_digest(content),
+                        updated_at=datetime.now(timezone.utc).isoformat())
+        write_file(sd / "state.json", state)
+    print("=== 文档完成 ===")
+    for kind, path in result.items():
+        print(f"  {kind}: {path}")
+    if args.land:
+        _land(content, suggestion, cfg, args)
     return 0
 
 
 def _land(nc, sg, cfg, args):
     dc = cfg.get("destinations_config")
-    if not dc: print("WARNING: No destinations_config."); return
-    if not getattr(args, "confirm", False): print("提示: --confirm 确认"); return
-    try: lander = FeishuLander.from_config(dc)
-    except (ValueError, FileNotFoundError) as e: print(f"ERROR: {e}"); return
-    pl = create_destination_payload(nc, sg)
-    print(lander.preview([pl])); print()
-    if not args.dry_run: print(lander.land_and_report([pl]))
+    if not dc:
+        raise ValueError("缺少 destinations_config")
+    if not args.confirm:
+        raise ValueError("需提供 --confirm 确认落库")
+    lander = FeishuLander.from_config(dc)
+    payload = create_destination_payload(nc, sg)
+    if args.dry_run:
+        print(lander.preview([payload]))
+        return
+    results = lander.land([payload])
+    for name, result in results.items():
+        print(name, result["status"], "written", result["written"], "errors", result["errors"])
+    if any(r["errors"] or r["status"] in {"error", "skipped"} for r in results.values()):
+        raise ValueError("落库失败，请检查目标配置和写入权限")
 
 
 # ---- status / profile ----
@@ -282,6 +243,17 @@ def build_parser():
 
 def main():
     args = build_parser().parse_args()
-    return ({"process": cmd_process, "process-transcript": cmd_process_transcript, "finalize": cmd_finalize, "status": cmd_status, "profile": cmd_profile}.get(args.command) or (lambda a: 1))(args)
+    commands = {"process": cmd_process, "process-transcript": cmd_process_transcript,
+                "finalize": cmd_finalize, "status": cmd_status, "profile": cmd_profile}
+    if not args.command:
+        build_parser().print_help()
+        return 2
+    try:
+        return commands[args.command](args)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
 
-if __name__ == "__main__": sys.exit(main())
+
+if __name__ == "__main__":
+    sys.exit(main())

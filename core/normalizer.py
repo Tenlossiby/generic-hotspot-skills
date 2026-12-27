@@ -150,12 +150,10 @@ def normalize_video_transcript(
                 ) if segments else data.get("full_text", "")
             elif isinstance(data, str):
                 transcript_text = data
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            try:
-                with open(tp, "r", encoding="utf-8") as f:
-                    transcript_text = f.read()
-            except Exception:
-                transcript_text = ""
+        except json.JSONDecodeError as error:
+            if tp.suffix.lower() == ".json":
+                raise ValueError(f"转录 JSON 损坏: {error}") from error
+            transcript_text = tp.read_text(encoding="utf-8")
 
     # Status determination
     if not source_url:

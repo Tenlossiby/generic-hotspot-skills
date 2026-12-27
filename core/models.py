@@ -214,6 +214,7 @@ class Suggestion:
     sensitive_content_flags: List[str] = field(default_factory=list)
 
     # v2.1: what fields drove this suggestion, what's missing
+    profile_questions: List[str] = field(default_factory=list)
     fields_used: List[str] = field(default_factory=list)
     fields_missing: List[str] = field(default_factory=list)
     assumptions: List[str] = field(default_factory=list)
@@ -232,11 +233,8 @@ class Suggestion:
 
     def is_empty_suggestion(self) -> bool:
         """Check if this is a placeholder/empty suggestion."""
-        return (
-            "待" in self.why_relevant
-            or self.why_relevant == ""
-            or self.why_relevant.startswith("（待")
-        )
+        text = self.why_relevant.strip()
+        return not text or text.startswith(("（待", "待生成", "待分析"))
 
 
 @dataclass
