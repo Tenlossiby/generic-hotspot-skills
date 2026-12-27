@@ -78,7 +78,7 @@ def build_payload(
         profile_version=content.profile_version or getattr(suggestion, 'profile_version', ''),
         pipeline_version=PIPELINE_VERSION,
         profile_snapshot_hash=getattr(suggestion, 'profile_snapshot_hash', ''),
-        generated_at=content.generated_at,
+        generated_at=getattr(suggestion, "generated_at", "") or content.generated_at,
         personalization_level=getattr(suggestion, 'personalization_level', 'none'),
         platform=content.platform,
         content_type=content.content_type,

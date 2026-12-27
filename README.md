@@ -111,6 +111,7 @@ pip install -r requirements.txt
 
 ```bash
 # 复制示例画像
+mkdir -p private/profiles
 cp profiles/profile.example.yaml private/profiles/my-profile.yaml
 
 # 编辑画像文件，填入你的：
@@ -143,12 +144,27 @@ python scripts/hotspot.py process \
 python scripts/hotspot.py process-transcript \
   --transcript "path/to/transcript.json" \
   --source-url "https://channels.weixin.qq.com/..." \
+  --confirm-association \
   --profile private/profiles/my-profile.yaml \
   --config private/config.local.yaml
 
 # 查询任务状态
-python scripts/hotspot.py status --task-id ghs-xxxx
+python scripts/hotspot.py status --task-id ghs-xxxx --config private/config.local.yaml
+
+# 读取任务目录 suggest_prompt.txt，将模型返回的业务 JSON 存成 reply.json
+# TASK_DIR 使用上述命令输出的实际目录
+TASK_DIR=outputs/ghs-xxxx
+python scripts/hotspot.py finalize --content "$TASK_DIR/normalized_content.json" \
+  --suggestion reply.json --config private/config.local.yaml
 ```
+
+### 已有任务、版本和恢复
+
+- 使用同一配置和工作目录运行处理、状态查询与导出。省略画像可做通用分析，显式传入的文件需可读且字段类型有效。视频号须先人工确认来源，再加 `--confirm-association`。JSON 转录使用 `segments[].text` 或 `full_text`，纯文本请用 .txt。
+- 文章需由外部提取环节写入正文、重新计算 content_hash 并置为 extracted，再重新执行 process 刷新提示词。建议只填提示词列出的业务字段。finalize 从任务状态、标准化内容和画像快照绑定追溯字段，拒绝冲突。纯业务 JSON 无法自行证明出自哪次提示，请与对应任务一起保管。
+- 升级前备份输出和状态目录。首个任务保留原 ID，同源不同画像、版本或转录使用带后缀的目录。旧时间戳简报继续保留；首次用新版导出会另建一组带建议摘要的文件。保留 *_suggestion.json，可用它作为 --suggestion 重放。重复提交相同建议复用已有文件，变更建议另存一组。
+- 写入中断后检查磁盘、权限及同名目录，排除故障后重跑原命令。缺任务文件先重跑 process 或 process-transcript，再运行 finalize 补齐缺失导出。已有导出被编辑时先备份并移开改动文件。状态文件丢失可用原输入重跑处理重建索引。快照、正文或状态损坏时从一致备份恢复，或改用新的输出及状态目录重新处理。曾被旧版覆盖的画像需要原始备份。多个写入进程须共用同一 state_dir。
+- 本地文件逐个原子替换，最后提交状态。失败可能留下完整的部分文件，已完成版本继续有效。外部落库有独立的确认及去重规则。
 
 ### 视频号工作流
 

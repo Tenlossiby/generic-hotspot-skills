@@ -27,6 +27,15 @@ def _sanitize_filename(name: str, max_len: int = 80) -> str:
     return name[:max_len]
 
 
+def _trace_lines(content, suggestion):
+    return [
+        f"任务ID：{content.task_id}",
+        f"来源指纹：{content.source_fingerprint}",
+        f"内容哈希：{content.content_hash}",
+        f"画像快照哈希：{suggestion.profile_snapshot_hash}",
+    ]
+
+
 def generate_markdown(
     content: NormalizedContent,
     suggestion: Suggestion,
@@ -46,7 +55,7 @@ def generate_markdown(
     lines.append(f"> 使用 Context Profile：{profile.profile_id}")
     lines.append(f"> 画像版本：{profile.profile_version}")
     lines.append(f"> 个性化程度：{level.value}")
-    lines.append(f"> 画像快照哈希：{getattr(suggestion, 'profile_snapshot_hash', '')}")
+    lines.extend(f"> {line}" for line in _trace_lines(content, suggestion))
     lines.append(f"> 建议生成时间：{suggestion.generated_at or datetime.now(timezone.utc).isoformat()}")
     lines.append(f"> Pipeline版本：{PIPELINE_VERSION}")
 
@@ -225,6 +234,9 @@ def generate_docx(
     meta = doc.add_paragraph()
     meta.add_run(f"使用画像：{profile.profile_id}").italic = True
     doc.add_paragraph(f"画像版本：{profile.profile_version}")
+    doc.add_paragraph(f"个性化程度：{suggestion.personalization_level}")
+    for line in _trace_lines(content, suggestion):
+        doc.add_paragraph(line)
     doc.add_paragraph(f"建议生成时间：{suggestion.generated_at or ''}")
     doc.add_paragraph(f"Pipeline版本：{PIPELINE_VERSION}")
     doc.add_paragraph()
